@@ -17,7 +17,7 @@ import structlog
 
 from app.travel import assistant as flight_assistant
 from app.travel import ground
-from app.assistant import hinglish, links, web
+from app.assistant import blinkit_search, hinglish, links, web
 from app.services.shopping_history import shopping_history
 from app.shopping import order_history
 
@@ -175,6 +175,11 @@ async def _converse(req: ConverseRequest) -> ConverseResponse:
         answer = order_history.answer(msg, events)
         if answer:
             return ConverseResponse(say=answer, do=[])
+    # Blinkit product search / price comparison from product-data providers. Search only: no action is attached,
+    # orders keep their own flow. None (not a Blinkit search, or no provider key) = the routes below answer as before.
+    found = await blinkit_search.answer(msg, user)
+    if found is not None:
+        return ConverseResponse(say=found.say[:1200], do=[])
     # searching the web and opening websites, from real search results
     web_reply = await web.handle(msg, user)
     if web_reply is not None:

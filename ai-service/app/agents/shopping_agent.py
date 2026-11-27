@@ -19,6 +19,7 @@ import pandas as pd
 import structlog
 
 from app.agents.base import BaseAgent
+from app.assistant import blinkit_search
 from app.ml.shopping_catalog import (APPS, CATALOG, CATEGORIES, FOOD_APPS, RESTAURANT_FOOD, canonical_app, canonical_item,
                                      dish_item, is_prepared_food, item_category, item_price)
 from app.ml.shopping_predictor import get_predictor, now_ist, retrain_scheduler
@@ -36,7 +37,9 @@ from app.shopping.providers import registry
 from app.shopping.session import ShoppingSession, sessions
 
 logger = structlog.get_logger()
-INTENTS = {"order", "suggest", "search", "general"}
+
+
+INTENTS ={"order", "suggest", "search", "general"}
 
 _INTENT_PROMPT = """You extract shopping commands for an Indian shopping assistant. Return JSON with exactly these keys:
 {{"intent": "order" | "suggest" | "search" | "general",
@@ -220,17 +223,26 @@ class ShoppingAgent(BaseAgent):
             await self._log(user_id, [{"action": "search", "name": q, "item": canonical_item(q),
                                        "app": canonical_app(store_said) if store_said else "AURA",
                                        "source": "agent_command"}], data, "search command")
-            try:
-                found = await shopping_service.search_products(q, max_results=6)
-                data["products"] = [p.model_dump() for p in found[:6]]
-                priced = [p for p in found if p.price]
-                if priced:
-                    notes.append(f"Live prices for '{q}', cheapest first: " + "; ".join(
-                        f"{p.title[:60]} {_inr(p.price)} at {p.source}" for p in priced[:4]))
-                else:
-                    notes.append(f"No priced listings found for '{q}'.")
-            except shopping_service.ShoppingServiceError as exc:
-                constraints.append(f"Live price search unavailable: {exc}")
+            # Blinkit: live product data from the product-search providers (search only, never a cart action)
+            blinkit = None
+            if store_said and canonical_app(store_said) == "Blinkit":
+                blinkit = await blinkit_search.answer(message, user_id or "anonymous", force=True)
+            if blinkit is not None:
+                data.update(blinkit.data)
+                data["directReply"] = blinkit.say
+                notes.append(blinkit.say)
+            else:
+                try:
+                    found = await shopping_service.search_products(q, max_results=6)
+                    data["products"] = [p.model_dump() for p in found[:6]]
+                    priced = [p for p in found if p.price]
+                    if priced:
+                        notes.append(f"Live prices for '{q}', cheapest first: " + "; ".join(
+                            f"{p.title[:60]} {_inr(p.price)} at {p.source}" for p in priced[:4]))
+                    else:
+                        notes.append(f"No priced listings found for '{q}'.")
+                except shopping_service.ShoppingServiceError as exc:
+                    constraints.append(f"Live price search unavailable: {exc}")
             options.append(f"Say 'order {q}' and AURA will find where to get it and ask before adding it to a cart.")
 
         elif kind in ("suggest", "general") and user_id:

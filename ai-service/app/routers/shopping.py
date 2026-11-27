@@ -238,3 +238,35 @@ async def providers():
     """Every shopping provider AURA knows, and what its integration can really do."""
     return [{"name": p.name, "kind": p.kind, "androidPackage": p.android_package, "capabilities": p.capabilities}
             for p in registry.all()]
+
+
+# ---------------------------------------------------------------- Blinkit product search (search only, never a cart)
+class ProductSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=200)
+    quantity: str | None = Field(None, max_length=40, description='e.g. "1 litre", "500 g"')
+    budget: float | None = Field(None, gt=0, le=1_000_000)
+    cheapest: bool = False
+    crossVerify: bool = False
+    # delivery location; omitted = the server's configured PRODUCT_SEARCH_LATITUDE/LONGITUDE (if any)
+    latitude: float | None = Field(None, ge=-90, le=90)
+    longitude: float | None = Field(None, ge=-180, le=180)
+
+
+@router.post("/product-search")
+async def product_search(req: ProductSearchRequest):
+    from app.shopping import product_search as ps
+    engine = ps.get_search()
+    if not engine.enabled:
+        raise HTTPException(status_code=503, detail="No product search provider is configured.")
+    loc = (ps.Location(str(req.latitude), str(req.longitude)) if req.latitude is not None and req.longitude is not None
+           else None)
+    ask = ps.Ask(query=ps.strip_sizes(req.query) or req.query, qty=ps.parse_qty(req.quantity or req.query),
+                 budget=req.budget, cheapest=req.cheapest, cross_verify=req.crossVerify)
+    return (await engine.search(ask, loc)).to_dict()
+
+
+@router.get("/product-search/status")
+async def product_search_status():
+    """Which providers are on, why others are blocked, and their usage. Never includes keys."""
+    from app.shopping import product_search as ps
+    return ps.get_search().status()

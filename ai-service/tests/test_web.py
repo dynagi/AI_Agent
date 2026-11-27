@@ -149,6 +149,10 @@ def test_a_question_never_gets_a_logging_action(monkeypatch):
 
 
 def test_price_check_returns_real_listings_and_says_when_a_store_is_missing(monkeypatch):
+    # the Google Shopping route, as used when no Blinkit product-search provider is configured
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "apish_api_key", "")
+
     async def serp(params):
         assert params["engine"] == "google_shopping"
         return {"shopping_results": [

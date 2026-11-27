@@ -52,6 +52,24 @@ class Settings(BaseSettings):
     # portal was decommissioned, so SerpAPI covers travel too now.
     serpapi_api_key: str = ""
 
+    # Blinkit product search (app/shopping/product_search.py). Keys stay on the server, never sent to the app.
+    # API.SH (primary): https://api.sh/docs/blinkit-search ; empty key = provider off.
+    apish_api_key: str = ""
+    apish_base_url: str = "https://api.api.sh"
+    # Parse.bot (secondary): live calls blocked until its Blinkit API docs are verified; the key is read for later.
+    parsebot_api_key: str = ""
+    # Official Blinkit: no public API exists; only set this if authorised partner access is ever granted.
+    blinkit_official_api_key: str = ""
+    # Delivery location for prices/stock. API.SH takes latitude/longitude only (no pincode); unset = the provider's
+    # default area (New Delhi for API.SH), which AURA then says out loud and marks as low confidence.
+    product_search_latitude: str = ""
+    product_search_longitude: str = ""
+    product_search_timeout_s: float = 20.0      # per provider call (voice replies can't wait API.SH's suggested 120 s)
+    product_search_cache_s: int = 900           # reuse a provider's answer for the same query/location this long
+    product_search_stale_minutes: int = 360     # older data is "stale" (low confidence)
+    product_search_max_calls_per_minute: int = 30
+    product_search_fresh: bool = False          # API.SH fresh=1: bypass its 24 h cache
+
     # Hosts without a permanent disk (Render free): keep app/data (learned models) in a private Supabase bucket.
     # "supabase" turns it on; empty = files stay on the local disk only. See app/services/data_sync.py.
     data_sync: str = ""

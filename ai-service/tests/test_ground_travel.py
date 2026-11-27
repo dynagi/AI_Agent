@@ -49,7 +49,10 @@ def test_bus_and_train_open_on_the_date_asked_for():
     assert ground.travel_date("on 30th October", today) == date(2026, 10, 30)
     assert ground.travel_date("on Friday", today) == date(2026, 10, 30)
     assert ground.travel_date("no date", today) == today
-    assert "/30102026/" in ground.handle("trains from Pune to Mumbai on 30th October").url
+    # handle() uses the real today: the next 30 October (this year's, or next year's once it has passed)
+    real_today = date.today()
+    year = real_today.year if (real_today.month, real_today.day) <= (10, 30) else real_today.year + 1
+    assert f"/3010{year}/" in ground.handle("trains from Pune to Mumbai on 30th October").url
     unknown = ground.handle("trains from Pune to Smalltown")
     assert "google.com/search" in unknown.url and "don't know the station" in unknown.say
 
