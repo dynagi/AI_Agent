@@ -19,6 +19,9 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.KeyEvent;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -332,6 +335,69 @@ final class AppActions {
                 .replaceAll("\\b(?:videos?|uploads?|of|from|by|the)\\b", " ").replaceAll("\\s+", " ").trim();
         final String wanted = latest ? query : wantedIn;
         if (query.isEmpty()) { open(ctx, app.label, done); return; }
+        if (!ScreenApi.ready()) { youtubeInApp(ctx, from, asked, query, wanted, latest, cx, done); return; }
+        // AURA's server finds the exact video (YouTube Data API, ranked: official and popular uploads first, edits and
+        // Shorts last). No answer within SERVER_WAIT_MS (server waking up, quota used up, no network): search in the app.
+        final boolean[] settled = {false};
+        ui.postDelayed(() -> {
+            if (settled[0]) return;
+            settled[0] = true;
+            Log.i(TAG, "youtube server search too slow: searching in the app");
+            youtubeInApp(ctx, from, asked, query, wanted, latest, cx, done);
+        }, SERVER_WAIT_MS);
+        ScreenApi.youtubeSearch(query, latest, (json, error) -> {
+            if (settled[0]) return;
+            settled[0] = true;
+            if (!fromServer(ctx, cx, json, query, latest, done)) {
+                Log.i(TAG, "youtube server search unavailable (" + error + "): searching in the app");
+                youtubeInApp(ctx, from, asked, query, wanted, latest, cx, done);
+            }
+        });
+    }
+
+    private static final long SERVER_WAIT_MS = 8000;
+
+    /** The server's results: the best video plays when it's plainly what was asked for; otherwise AURA reads out the
+     *  top few and asks which one. Returns false when there's nothing usable (the caller searches in the app). */
+    private static boolean fromServer(Context ctx, ConversationContext cx, JSONObject json, String query, boolean latest,
+                                      ActionResult.Done done) {
+        if (json == null) return false;
+        JSONArray vids = json.optJSONArray("videos");
+        if (vids == null) return false;
+        List<String> titles = new ArrayList<>(), ids = new ArrayList<>();
+        for (int i = 0; i < vids.length() && ids.size() < 5; i++) {
+            JSONObject v = vids.optJSONObject(i);
+            if (v == null || v.optString("videoId", "").isEmpty()) continue;
+            titles.add(v.optString("title", ""));
+            ids.add(v.optString("videoId"));
+        }
+        if (ids.isEmpty()) return false;
+        cx.setVideoResults(MediaApp.YOUTUBE.label, query, titles, ids);
+        boolean clear = json.optBoolean("clear", false);
+        Log.i(TAG, "youtube server search: " + ids.size() + " videos, clear=" + clear);
+        if (clear || ids.size() == 1) {
+            playResult(ctx, cx, 0, latest, done);
+            return true;
+        }
+        askWhich(cx, titles, done);
+        return true;
+    }
+
+    private static void askWhich(ConversationContext cx, List<String> videos, ActionResult.Done done) {
+        StringBuilder say = new StringBuilder("I found these on YouTube. ");
+        int shown = Math.min(3, videos.size());
+        for (int i = 0; i < shown; i++) say.append(i + 1).append(": ").append(shortTitle(videos.get(i))).append(". ");
+        say.append("Which one do you want?");
+        cx.pending = new ConversationContext.Pending(ConversationContext.Ask.CHOOSE_RESULT, null, "Which one do you want?",
+                new ArrayList<>(videos), null, SystemClock.elapsedRealtime());
+        Log.i(TAG, "play -> NEEDS_ANSWER (" + videos.size() + " videos)");
+        deliver(done, new ActionResult(ActionResult.Status.NEEDS_ANSWER, "play", say.toString(), true, false));
+    }
+
+    /** Fallback: search inside the YouTube app and read the video results off the screen. */
+    private static void youtubeInApp(Context ctx, Context from, String asked, String query, String wanted, boolean latest,
+                                     ConversationContext cx, ActionResult.Done done) {
+        final MediaApp app = MediaApp.YOUTUBE;
         try {
             from.startActivity(searchIntent(app, query, latest));
             lastMediaPkg = app.pkg;
@@ -358,14 +424,7 @@ final class AppActions {
                     playResult(ctx, cx, 0, latest, done);
                     return;
                 }
-                StringBuilder say = new StringBuilder("I found these on YouTube. ");
-                int shown = Math.min(3, videos.size());
-                for (int i = 0; i < shown; i++) say.append(i + 1).append(": ").append(shortTitle(videos.get(i))).append(". ");
-                say.append("Which one do you want?");
-                cx.pending = new ConversationContext.Pending(ConversationContext.Ask.CHOOSE_RESULT, null, "Which one do you want?",
-                        new ArrayList<>(videos), null, SystemClock.elapsedRealtime());
-                Log.i(TAG, "play -> NEEDS_ANSWER (" + videos.size() + " videos)");
-                deliver(done, new ActionResult(ActionResult.Status.NEEDS_ANSWER, "play", say.toString(), true, false));
+                askWhich(cx, videos, done);
             }
         }, 1500);
     }
@@ -376,6 +435,11 @@ final class AppActions {
                 ? new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query) + "&sp=CAISAhAB"))
                 : new Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, query);
         return intent.setPackage(app.pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    private static Intent watchIntent(MediaApp app, String videoId) {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + Uri.encode(videoId)))
+                .setPackage(app.pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
     /** "The latest one", said after AURA listed results: search again, newest first, and play the first video. */
@@ -412,7 +476,19 @@ final class AppActions {
                 AuraAccessibilityService screen = AuraAccessibilityService.instance;
                 if (screen == null) { finish(done, ActionResult.Status.USER_ACTION_REQUIRED, "play", needAccess()); return; }
                 if (openedAt == 0) {
-                    if (screen.selectVideo(app.pkg, title)) {
+                    List<String> ids = cx.searchVideoIds;
+                    if (ids != null && index < ids.size()) {
+                        // a server result: open that exact video, nothing to find on screen
+                        try {
+                            from.startActivity(watchIntent(app, ids.get(index)));
+                        } catch (Exception e) {
+                            finish(done, ActionResult.Status.FAILED, "play", "I couldn't open " + app.label + ".");
+                            return;
+                        }
+                        openedAt = now;
+                        lastMediaPkg = app.pkg;
+                        Log.i(TAG, "opened video " + (index + 1) + " by id");
+                    } else if (screen.selectVideo(app.pkg, title)) {
                         openedAt = now;
                         lastMediaPkg = app.pkg;
                     } else if (!reopened && now - start >= 1500 && query != null) {

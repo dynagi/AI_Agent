@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import ai, companion, research, screen, shopping, travel, voice
+from app.routers import ai, companion, research, screen, shopping, travel, voice, youtube
 from app.services import data_sync
 from app.services import recommendation_service as reco
 
@@ -65,6 +65,7 @@ app.include_router(shopping.router)
 app.include_router(screen.router)
 app.include_router(travel.router)
 app.include_router(research.router)
+app.include_router(youtube.router)
 
 
 @app.get("/")

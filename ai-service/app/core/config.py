@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     # portal was decommissioned, so SerpAPI covers travel too now.
     serpapi_api_key: str = ""
 
+    # YouTube Data API v3 (app/assistant/youtube.py): finds the exact video for "play X on YouTube"; server only.
+    youtube_api_key: str = ""
+    youtube_region: str = "IN"
+
     # Blinkit product search (app/shopping/product_search.py). Keys stay on the server, never sent to the app.
     # API.SH (primary): https://api.sh/docs/blinkit-search ; empty key = provider off.
     apish_api_key: str = ""

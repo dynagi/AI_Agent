@@ -66,6 +66,8 @@ final class ConversationContext {
     String currentVideo;
     String currentMedia;
     List<String> searchResults;
+    /** YouTube video ids for searchResults, when they came from AURA's server search (null: read off the screen). */
+    List<String> searchVideoIds;
     String searchApp;
     String searchQuery;
     int selectedSim = -1;
@@ -85,6 +87,7 @@ final class ConversationContext {
         currentContact = null;
         currentApp = currentChat = currentVideo = currentMedia = null;
         searchResults = null;
+        searchVideoIds = null;
         searchApp = searchQuery = null;
         selectedSim = -1;
         pending = null;
@@ -103,6 +106,13 @@ final class ConversationContext {
         searchApp = app;
         searchQuery = query;
         searchResults = new ArrayList<>(titles);
+        searchVideoIds = null;
+    }
+
+    /** Results from the server's YouTube search: titles to speak and the exact video to open for each. */
+    void setVideoResults(String app, String query, List<String> titles, List<String> videoIds) {
+        setResults(app, query, titles);
+        searchVideoIds = new ArrayList<>(videoIds);
     }
 
     private static final Pattern ORDINAL = Pattern.compile(

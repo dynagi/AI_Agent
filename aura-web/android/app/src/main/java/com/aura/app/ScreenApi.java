@@ -43,6 +43,15 @@ final class ScreenApi {
         }
     }
 
+    /** The exact YouTube video for "play X on YouTube" (the server ranks YouTube Data API results). */
+    static void youtubeSearch(String query, boolean latest, Callback cb) {
+        try {
+            post("/youtube/search", new JSONObject().put("query", query).put("latest", latest), cb);
+        } catch (JSONException e) {
+            cb.onResult(null, "bad_request");
+        }
+    }
+
     static void step(JSONObject body, Callback cb) {
         post("/screen/step", body, cb);
     }

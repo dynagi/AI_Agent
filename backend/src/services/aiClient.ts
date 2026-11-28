@@ -88,6 +88,9 @@ export const aiClient = {
   screenVisualSearch: (payload: { image: string; hint?: string; maxResults?: number }) =>
     callAi<Record<string, unknown>>('/ai/screen/visual-search', payload),
 
+  youtubeSearch: (payload: { query: string; latest?: boolean }) =>
+    callAi<Record<string, unknown>>('/ai/youtube/search', payload),
+
   rankShopping: (products: unknown[]) =>
     callAi<{ data: unknown[]; modelStatus: string }>('/ai/shopping/suggestions', { products }),
 
