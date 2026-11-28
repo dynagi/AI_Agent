@@ -91,6 +91,11 @@ export const aiClient = {
   youtubeSearch: (payload: { query: string; latest?: boolean }) =>
     callAi<Record<string, unknown>>('/ai/youtube/search', payload),
 
+  swiggyPost: (path: string, payload: Record<string, unknown>) => callAi<Record<string, unknown>>(path, payload),
+  swiggyGet: (path: string, params: Record<string, string>) => getAi<Record<string, unknown>>(path, params),
+  swiggyCallback: (params: { code: string; state: string; error: string }) =>
+    getAi<{ ok?: boolean; message?: string }>('/ai/swiggy/callback', params),
+
   rankShopping: (products: unknown[]) =>
     callAi<{ data: unknown[]; modelStatus: string }>('/ai/shopping/suggestions', { products }),
 

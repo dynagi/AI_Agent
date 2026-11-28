@@ -20,6 +20,9 @@ import structlog
 
 from app.agents.base import BaseAgent
 from app.assistant import blinkit_search
+from app.swiggy import auth as swiggy_auth
+from app.swiggy import ordering as swiggy_ordering
+from app.swiggy.mcp_client import SwiggyError
 from app.ml.shopping_catalog import (APPS, CATALOG, CATEGORIES, FOOD_APPS, RESTAURANT_FOOD, canonical_app, canonical_item,
                                      dish_item, is_prepared_food, item_category, item_price)
 from app.ml.shopping_predictor import get_predictor, now_ist, retrain_scheduler
@@ -376,13 +379,27 @@ class ShoppingAgent(BaseAgent):
             items, matched = resolve_items(items, product_profile(events, store=resolved["name"]), store=resolved["name"])
         cart_items = [{"name": i["name"], "qty": i["qty"], **({"hint": i["hint"]} if i.get("hint") else {})}
                       for i in items]
-        data["cartOrder"] = {"store": resolved["name"], "storeKey": resolved["key"], "startUrl": resolved["startUrl"],
-                             "androidPackage": resolved["androidPackage"], "appLabel": resolved["appLabel"],
-                             "items": cart_items, "autoStart": True, "syncHistory": sync, "resolved": not sync}
-        basket = ", ".join(f"{i['name']}{' x' + str(i['qty']) if i['qty'] > 1 else ''}" for i in cart_items)
-        say = f"{decision.say} Adding {basket} to your {resolved['name']} cart. I stop at the cart; you pay."
-        if sync:
-            say += f" First I'll read your past {resolved['name']} orders so I pick your usual products."
+        # Swiggy / Instamart with the user's Swiggy account connected: fill the real cart through Swiggy's official
+        # API (no app tapping) and say what Swiggy shows. If Swiggy can't be used, the phone's cart agent does it.
+        filled = None
+        if resolved["name"] in ("Swiggy", "Swiggy Instamart") and user_id and swiggy_auth.connected(user_id):
+            try:
+                filled = await swiggy_ordering.fill(user_id, resolved["name"], cart_items)
+            except SwiggyError as exc:
+                logger.warning("swiggy_api_cart_failed", kind=exc.kind)
+        if filled is not None:
+            say = f"{decision.say} {filled.say}".strip()
+            data["swiggyCart"] = {"store": resolved["name"], "added": filled.added, "missing": filled.missing,
+                                  "toPay": filled.to_pay}
+        else:
+            data["cartOrder"] = {"store": resolved["name"], "storeKey": resolved["key"],
+                                 "startUrl": resolved["startUrl"], "androidPackage": resolved["androidPackage"],
+                                 "appLabel": resolved["appLabel"], "items": cart_items, "autoStart": True,
+                                 "syncHistory": sync, "resolved": not sync}
+            basket = ", ".join(f"{i['name']}{' x' + str(i['qty']) if i['qty'] > 1 else ''}" for i in cart_items)
+            say = f"{decision.say} Adding {basket} to your {resolved['name']} cart. I stop at the cart; you pay."
+            if sync:
+                say += f" First I'll read your past {resolved['name']} orders so I pick your usual products."
         # learn: what was on the table and what they picked (one record per item), plus the intent itself
         ts = now_ist().isoformat()
         offered = [{"provider": o.provider, "final_cost": o.final_cost, "eta_minutes": o.eta_minutes, "source": o.source}

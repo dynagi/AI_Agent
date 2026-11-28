@@ -5,6 +5,7 @@ import { Hud, IconBox, PageHero, AppLogo, FuturisticModal, NeonButton, SyncStatu
 import { signInWithGoogle, signOut } from '../services/auth';
 import { apiGet, apiSend } from '../services/api';
 import { googleStatusStore, syncGoogleCalendar } from '../services/googleCalendar';
+import { connectSwiggy, disconnectSwiggy, swiggyStatus, type SwiggyState } from '../services/swiggy';
 import { preferencesStore, profileStore, resetAllStores, type Preferences } from '../state/stores';
 import { GENDER_OPTIONS, useGender, useUser } from '../state/user';
 
@@ -35,6 +36,27 @@ export default function Integrations({ settingsFirst = false }: { settingsFirst?
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { void syncGoogleCalendar(); }, []);
+
+  // Swiggy: checked on open and whenever the user comes back to AURA (e.g. from Swiggy's sign-in page)
+  const [swiggy, setSwiggy] = useState<SwiggyState>('checking');
+  useEffect(() => {
+    const check = () => { if (document.visibilityState === 'visible') void swiggyStatus().then(setSwiggy); };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, []);
+  const linkSwiggy = async () => {
+    try {
+      await connectSwiggy();
+      toast("Sign in on Swiggy's page, then come back to AURA.");
+    } catch (e) {
+      toast(e instanceof Error && /401|bearer/i.test(e.message) ? 'Sign in to AURA first.' : 'Swiggy sign-in is unavailable right now.');
+    }
+  };
+  const unlinkSwiggy = async () => {
+    try { await disconnectSwiggy(); setSwiggy('not_connected'); toast('Swiggy disconnected from AURA.'); }
+    catch { toast('Could not disconnect Swiggy. Please try again.'); }
+  };
 
   const setStyle = (responseStyle: Preferences['responseStyle']) => {
     preferencesStore.set([{ id: 'prefs', responseStyle }]);
@@ -137,6 +159,20 @@ export default function Integrations({ settingsFirst = false }: { settingsFirst?
             </div>
           </div>
           <p className="t-mute" style={{ marginTop: 10 }}>To revoke access, remove AURA from your Google Account's third-party access page.</p>
+          <div className="tile row" style={{ marginTop: 12 }}>
+            <AppLogo name="Swiggy" size={48} />
+            <div style={{ flex: 1 }}>
+              <div className="t-title">Swiggy &amp; Instamart</div>
+              <span className={swiggy === 'connected' ? 'c-green' : 't-mute'} style={{ fontSize: 12 }}>
+                {swiggy === 'connected' ? '● Connected' : swiggy === 'checking' ? 'Checking…' : swiggy === 'off' ? 'Not available yet' : swiggy === 'error' ? 'Could not check' : 'Not connected'}
+              </span>
+              <div className="t-sub" style={{ marginTop: 4 }}>Search, carts and orders through Swiggy's official API. AURA fills your cart; you pay in Swiggy.</div>
+            </div>
+            <div className="stack" style={{ gap: 6 }}>
+              {(swiggy === 'not_connected' || swiggy === 'error') && <NeonButton size="sm" variant="primary" icon={ShoppingCart} onClick={() => void linkSwiggy()}>Connect</NeonButton>}
+              {swiggy === 'connected' && <NeonButton size="sm" onClick={() => void unlinkSwiggy()}>Disconnect</NeonButton>}
+            </div>
+          </div>
         </Hud>
         <Hud title="Built-in Data Sources" icon={Settings} sub="Managed on the server — no setup needed.">
           <div className="list">

@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     # portal was decommissioned, so SerpAPI covers travel too now.
     serpapi_api_key: str = ""
 
+    # Swiggy Builders Club (official MCP; app/swiggy/). Users connect their own Swiggy account with OAuth + PKCE.
+    # Off until SWIGGY_TOKEN_SECRET is set (encrypts stored tokens). The redirect URI must match what Swiggy approved.
+    swiggy_mcp_base: str = "https://mcp.swiggy.com"
+    swiggy_redirect_uri: str = "https://aura-ojq3.onrender.com/swiggy/callback"
+    swiggy_token_secret: str = ""
+
     # YouTube Data API v3 (app/assistant/youtube.py): finds the exact video for "play X on YouTube"; server only.
     youtube_api_key: str = ""
     youtube_region: str = "IN"

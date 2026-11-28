@@ -17,7 +17,7 @@ import structlog
 
 from app.travel import assistant as flight_assistant
 from app.travel import ground
-from app.assistant import blinkit_search, hinglish, links, web
+from app.assistant import blinkit_search, hinglish, links, swiggy_voice, web
 from app.services.shopping_history import shopping_history
 from app.shopping import order_history
 
@@ -180,6 +180,11 @@ async def _converse(req: ConverseRequest) -> ConverseResponse:
     found = await blinkit_search.answer(msg, user)
     if found is not None:
         return ConverseResponse(say=found.say[:1200], do=[])
+    # Swiggy / Instamart: search, carts, orders and tracking from the user's own Swiggy account (official MCP).
+    # Read-only for voice; ordering keeps its own flow. None = not a Swiggy request or Swiggy not set up.
+    swiggy_reply = await swiggy_voice.answer(msg, req.userId)
+    if swiggy_reply is not None:
+        return ConverseResponse(say=swiggy_reply.say[:1200], do=[])
     # searching the web and opening websites, from real search results
     web_reply = await web.handle(msg, user)
     if web_reply is not None:
