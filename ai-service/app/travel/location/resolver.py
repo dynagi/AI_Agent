@@ -13,12 +13,13 @@ from app.core.config import settings
 from app.travel.location import places as saved_places
 from app.travel.location import ranker
 from app.travel.location.models import Place, Resolution, Target
-from app.travel.location.providers import OSMProvider, ProviderError, UberMapsProvider
+from app.travel.location.providers import OSMProvider, PhotonProvider, ProviderError, UberMapsProvider
 
 logger = structlog.get_logger()
 
 MAX_QUERIES = 3
 _osm = OSMProvider()
+_photon = PhotonProvider()
 _uber = UberMapsProvider()
 
 # searched in the order that finds the real thing (live 2026-12-05: "Bengaluru airport" returns only the airport bus
@@ -36,7 +37,8 @@ _ASK_KIND = {
 
 def providers() -> list:
     """Search providers in the order to try. Uber Maps only when it is switched on and has access."""
-    return [_uber, _osm] if _uber.enabled else [_osm]
+    # Photon after Nominatim: same OpenStreetMap data, and it answers from cloud servers Nominatim refuses
+    return [_uber, _osm, _photon] if _uber.enabled else [_osm, _photon]
 
 
 def _generic(t: Target) -> bool:
@@ -92,7 +94,7 @@ async def _search(q: str, t: Target, bias) -> list[Place]:
             else:
                 found = await prov.search(q, bias=bias, country=settings.location_country)
         except ProviderError as exc:
-            logger.warning("place_search_failed", provider=prov.name, kind=exc.kind)
+            logger.warning("place_search_failed", provider=prov.name, kind=exc.kind, detail=str(exc)[:80])
             if prov is providers()[-1]:
                 raise
             continue
@@ -109,7 +111,7 @@ async def _details(found: list[Place]) -> list[Place]:
             out.append(p)
             continue
         try:
-            out.append(await (_uber if p.provider == "uber" else _osm).details(p))
+            out.append(await (_uber if p.provider == "uber" else _photon if p.provider == "photon" else _osm).details(p))
         except ProviderError as exc:
             logger.info("place_details_failed", provider=p.provider, kind=exc.kind)   # dropped: no coordinates
     return out

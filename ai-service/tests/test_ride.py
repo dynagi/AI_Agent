@@ -62,6 +62,10 @@ def env(monkeypatch, tmp_path):
         return httpx.Response(200, json=OSM.get(q, []))
     monkeypatch.setattr(resolver, "_osm", providers.OSMProvider(httpx.MockTransport(handler)))
 
+    def photon(request: httpx.Request) -> httpx.Response:       # the fallback: refuses "down", knows nothing else
+        return httpx.Response(503 if request.url.params["q"].lower() == "down" else 200, json={"features": []})
+    monkeypatch.setattr(resolver, "_photon", providers.PhotonProvider(httpx.MockTransport(photon)))
+
     async def no_sleep(_):
         return None
     monkeypatch.setattr(providers.asyncio, "sleep", no_sleep)
@@ -314,3 +318,21 @@ def test_intercity_cab_keeps_ground_flow():
     from app.travel import ground
     assert isinstance(ground.handle("cab from Delhi to Agra"), ground.Reply)
     assert ride.is_ride_request("book me a cab to the airport")
+
+
+def test_nominatim_refused_falls_back_to_photon(monkeypatch):
+    """Seen on Render 2026-12-05: Nominatim refuses the server; Photon (same OpenStreetMap data) answers."""
+    monkeypatch.setattr(resolver, "_osm", providers.OSMProvider(httpx.MockTransport(lambda r: httpx.Response(403))))
+
+    def photon(request):
+        return httpx.Response(200, json={"features": [
+            {"geometry": {"coordinates": [77.694, 12.942]},
+             "properties": {"name": "Prestige Tech Park", "osm_key": "landuse", "osm_value": "commercial",
+                            "city": "Bangalore East", "countrycode": "IN", "osm_type": "W", "osm_id": 1}},
+            {"geometry": {"coordinates": [-0.1, 51.5]},
+             "properties": {"name": "Prestige Tech Park", "countrycode": "GB", "osm_key": "landuse",
+                            "osm_value": "commercial", "city": "London"}}]})
+    monkeypatch.setattr(resolver, "_photon", providers.PhotonProvider(httpx.MockTransport(photon)))
+    r = say("Bhai mujhe Prestige Tech Park drop kar de")
+    assert r.link and drop_of(r.link)["addressLine1"] == "Prestige Tech Park"
+    assert drop_of(r.link)["latitude"] == 12.942                      # India only: the London one is dropped

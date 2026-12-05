@@ -78,6 +78,8 @@ def use(monkeypatch, fake: FakeUber, osm_rows=None):
         osm_seen.append(request.url.params["q"])
         return httpx.Response(200, json=osm_rows or [])
     monkeypatch.setattr(resolver, "_osm", providers.OSMProvider(httpx.MockTransport(osm)))
+    monkeypatch.setattr(resolver, "_photon", providers.PhotonProvider(
+        httpx.MockTransport(lambda r: httpx.Response(200, json={"features": []}))))
     return osm_seen
 
 
@@ -144,7 +146,7 @@ def test_provider_ids_are_never_mixed():
 
 def test_uber_maps_is_off_by_default(monkeypatch):
     monkeypatch.setattr(settings, "uber_maps_enabled", False)
-    assert [p.name for p in resolver.providers()] == ["osm"]
+    assert [p.name for p in resolver.providers()] == ["osm", "photon"]
 
 
 def test_multiple_buildings_with_distance_from_uber(monkeypatch):

@@ -105,6 +105,79 @@ class OSMProvider:
         return place                                       # OSM results already carry coordinates
 
 
+# ------------------------------------------------------------------------------------------------ Photon (fallback)
+class PhotonProvider:
+    """Photon (photon.komoot.io): the same OpenStreetMap data, used when Nominatim refuses. Seen 2026-12-05: Nominatim
+    answers from a laptop but refuses AURA's Render server; Photon answers both. GeoJSON: features[].geometry
+    .coordinates [lon, lat] and properties {name, osm_key, osm_value, city, district, county, countrycode}."""
+    name = "photon"
+    URL = "https://photon.komoot.io/api/"
+
+    def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self._transport = transport
+        self._cache: dict[tuple, list[Place]] = {}
+        self._last = 0.0
+
+    @property
+    def enabled(self) -> bool:
+        return True
+
+    async def search(self, query: str, *, bias: tuple[float, float] | None = None, country: str = "in") -> list[Place]:
+        key = (query.strip().lower(), country, round(bias[0], 1) if bias else None, round(bias[1], 1) if bias else None)
+        if key in self._cache:
+            return list(self._cache[key])
+        wait = 1.0 - (time.time() - self._last)
+        if wait > 0:
+            await asyncio.sleep(wait)                     # a free public service: at most one request a second
+        self._last = time.time()
+        params: dict = {"q": query, "limit": 8, "lang": "en"}
+        if bias:
+            params["lat"], params["lon"] = bias
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT_S, transport=self._transport,
+                                         headers={"User-Agent": USER_AGENT}) as client:
+                r = await client.get(self.URL, params=params)
+        except httpx.TimeoutException as exc:
+            raise ProviderError("unavailable", "timeout") from exc
+        except httpx.HTTPError as exc:
+            raise ProviderError("unavailable", type(exc).__name__) from exc
+        if r.status_code == 429:
+            raise ProviderError("rate_limited")
+        if r.status_code != 200:
+            raise ProviderError("unavailable", f"HTTP {r.status_code}")
+        try:
+            features = (r.json() or {}).get("features") or []
+        except (ValueError, AttributeError) as exc:
+            raise ProviderError("bad_response") from exc
+        places = []
+        for f in features:
+            props = f.get("properties") or {} if isinstance(f, dict) else {}
+            coords = ((f.get("geometry") or {}).get("coordinates") or []) if isinstance(f, dict) else []
+            if country and (props.get("countrycode") or "").lower() != country.lower():
+                continue                                   # Photon has no country filter: drop other countries here
+            try:
+                lng, lat = float(coords[0]), float(coords[1])
+            except (IndexError, TypeError, ValueError):
+                continue
+            name = (props.get("name") or props.get("street") or "").strip()
+            if not name:
+                continue
+            city = props.get("city") or props.get("county") or props.get("state") or ""
+            area = props.get("district") or props.get("locality") or ""
+            address = ", ".join(x for x in (name, props.get("street"), area, city, props.get("state"),
+                                            props.get("country")) if x)
+            p = Place(name=name, address=address, lat=lat, lng=lng, area=area, city=city,
+                      kind=f"{props.get('osm_key') or ''}/{props.get('osm_value') or ''}",
+                      provider="photon", provider_id=f"{props.get('osm_type', '')}{props.get('osm_id', '')}")
+            if p.valid():
+                places.append(p)
+        self._cache[key] = places
+        return list(places)
+
+    async def details(self, place: Place) -> Place:
+        return place
+
+
 # ------------------------------------------------------------------------------------------------ Uber Maps
 class UberMapsProvider:
     name = "uber"
