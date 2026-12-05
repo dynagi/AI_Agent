@@ -618,6 +618,7 @@ public class WakeWordService extends Service implements RecognitionListener, Spe
         }
         overlay.setStatus("Listening…", true);
         overlay.setBody("", false);
+        capture.setAnswerMode(turns > 0);   // answering AURA's question: expect "yes", "no", "the second one"...
         capture.start("en-IN");
     }
 
@@ -802,7 +803,12 @@ public class WakeWordService extends Service implements RecognitionListener, Spe
         }
         overlay.setStatus("", false);
         overlay.setBody(say, false);
+        overlay.hideReplies();
         final boolean again = expectAnswer && ++turns < MAX_TURNS;
+        if (again && YES_NO.matcher(lastSentence(say)).find()) {
+            // a yes/no question: also answerable by a tap, in case the voice answer isn't understood
+            overlay.showReplies(new String[]{"Yes", "No"}, this::tapped);
+        }
         speak(say, () -> {
             if (!inSession) return;
             if (again) {
@@ -812,6 +818,27 @@ public class WakeWordService extends Service implements RecognitionListener, Spe
                 endSession(openApp ? 300 : 1800);   // leave the answer up for a moment
             }
         });
+    }
+
+    private static final java.util.regex.Pattern YES_NO = java.util.regex.Pattern.compile(
+            "(?i)^(shall|should|can|could|do|did|does|is|are|was|would|will|want|save)\\b.*\\?\\s*$");
+
+    private static String lastSentence(String say) {
+        String t = say == null ? "" : say.trim();
+        int cut = Math.max(t.lastIndexOf(". ", t.length() - 2), Math.max(t.lastIndexOf("; ", t.length() - 2),
+                t.lastIndexOf("! ", t.length() - 2)));
+        return cut >= 0 ? t.substring(cut + 2).trim() : t;
+    }
+
+    /** A Yes / No button on the panel: answers exactly as if it had been said. */
+    private void tapped(String label) {
+        if (!inSession) return;
+        if (capture != null) capture.cancel();
+        if (tee != null) tee.cancelCommand();
+        if (tts != null) tts.stop();
+        afterSpeech = null;
+        Log.i(TAG, "answer tapped");
+        onDone(label.toLowerCase(Locale.ROOT), null);
     }
 
     private void speak(String text, Runnable done) {

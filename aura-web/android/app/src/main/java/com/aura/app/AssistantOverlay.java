@@ -37,6 +37,7 @@ final class AssistantOverlay {
     private TextView status;
     private TextView body;
     private LinearLayout bars;
+    private LinearLayout replies;    // quick-reply buttons (Yes / No) for a question
     private FrameLayout orb;
     private OrbView orbView;
 
@@ -127,6 +128,16 @@ final class AssistantOverlay {
         bodyLp.topMargin = dp(10);
         panel.addView(body, bodyLp);
 
+        // quick replies for a yes/no question: always answerable by touch, even when speech isn't understood
+        replies = new LinearLayout(ctx);
+        replies.setOrientation(LinearLayout.HORIZONTAL);
+        replies.setGravity(Gravity.CENTER);
+        replies.setVisibility(View.GONE);
+        LinearLayout.LayoutParams repliesLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        repliesLp.topMargin = dp(12);
+        panel.addView(replies, repliesLp);
+
         frame.addView(panel, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
@@ -155,6 +166,41 @@ final class AssistantOverlay {
     }
 
     /** "Listening…", "Thinking…" and so on; the bars show while listening. */
+    /** Shows tap buttons (e.g. "Yes", "No") under the answer; a tap answers as if it were said. Main thread. */
+    void showReplies(String[] labels, java.util.function.Consumer<String> onTap) {
+        if (root == null || replies == null) return;
+        Context ctx = replies.getContext();
+        replies.removeAllViews();
+        for (String label : labels) {
+            TextView b = new TextView(ctx);
+            b.setText(label);
+            b.setTextColor(Color.WHITE);
+            b.setTextSize(16);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(26), dp(10), dp(26), dp(10));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.parseColor("#E60B0F1A"));
+            bg.setCornerRadius(dp(20));
+            bg.setStroke(dp(1), Color.parseColor("#9900D1FF"));
+            b.setBackground(bg);
+            b.setOnClickListener(v -> {
+                hideReplies();
+                onTap.accept(label);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = lp.rightMargin = dp(8);
+            replies.addView(b, lp);
+        }
+        replies.setVisibility(View.VISIBLE);
+    }
+
+    void hideReplies() {
+        if (replies == null) return;
+        replies.setVisibility(View.GONE);
+        replies.removeAllViews();
+    }
+
     void setStatus(String text, boolean listening) {
         if (root == null) return;
         status.setText(text);

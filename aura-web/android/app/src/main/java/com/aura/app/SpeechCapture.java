@@ -69,6 +69,18 @@ final class SpeechCapture {
         this.chooser = chooser;
     }
 
+    /** Replies to a question AURA asked. A long list of names alone pushed a lone "yes" out (seen 2026-12-05: the
+     *  offline recogniser heard speech but returned an empty result), so these go first while an answer is awaited. */
+    private static final String[] ANSWER_WORDS = {"yes", "no", "yeah", "yep", "okay", "ok", "sure", "haan", "haan ji",
+            "nahi", "nahin", "cancel", "stop", "go ahead", "do it", "the first one", "the second one", "the third one",
+            "first", "second", "third", "one", "two", "three", "change it"};
+    private boolean answerMode;
+
+    /** True while listening for the answer to AURA's question: answer words are expected first. */
+    void setAnswerMode(boolean on) {
+        answerMode = on;
+    }
+
     void setVocabulary(Vocabulary vocabulary) {
         this.vocabulary = vocabulary;
     }
@@ -125,6 +137,14 @@ final class SpeechCapture {
         intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, QUIET_MS);
         if (Build.VERSION.SDK_INT >= 33 && vocabulary != null) {
             ArrayList<String> words = vocabulary.words();
+            if (answerMode) {
+                ArrayList<String> answer = new ArrayList<>(java.util.Arrays.asList(ANSWER_WORDS));
+                for (String w : words) {
+                    if (answer.size() >= 60) break;   // a short list: the answer words keep their weight
+                    if (!answer.contains(w)) answer.add(w);
+                }
+                words = answer;
+            }
             if (!words.isEmpty()) intent.putExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, words);
         }
         checkLanguage(intent);
