@@ -80,6 +80,9 @@ def score(target: Target, p: Place, position: int, bias: tuple[float, float] | N
         if nm < 0.5 and not kind_search:
             return None                                    # the name isn't really there
         s += 6 * nm
+        # exactly the name said ("Prestige Tech Park", not "Prestige Tech Pacific Park"): a clear winner
+        if re.sub(r"[^a-z0-9]", "", target.name.lower()) == re.sub(r"[^a-z0-9]", "", p.name.lower()):
+            s += 2.0
     ok = _KIND_OK.get(target.entity_type)
     if ok:
         if any(kind.startswith(k) or k in kind for k in ok):

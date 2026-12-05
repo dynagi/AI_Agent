@@ -247,3 +247,12 @@ def test_ranker_distance_breaks_ties_when_location_known():
     near = Place("Google", "", 12.98, 77.66, city="Bengaluru")
     ranked = ranker.rank(t, [far, near], bias=(12.97, 77.65))
     assert ranked[0] is near and ranked[0].distance_km < 2
+
+
+def test_exact_name_beats_longer_similar_names():
+    t = Target(raw="", name="Prestige Tech Park", entity_type="building")
+    cands = [Place("Prestige Tech Pacific Park", "", 12.938, 77.695, city="Bangalore East"),
+             Place("Prestige Tech Park", "", 12.942, 77.694, city="Bangalore East"),
+             Place("Prestige Featherlite Tech Park", "", 12.981, 77.721, city="Bangalore East")]
+    ranked = ranker.rank(t, cands)
+    assert ranked[0].name == "Prestige Tech Park" and ranker.confidence(ranked, t) == "high"
