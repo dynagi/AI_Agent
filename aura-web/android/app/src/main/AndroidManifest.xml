@@ -57,7 +57,7 @@
              notification listener the user enabled. AURA does not read notifications. -->
         <service
             android:name=".AuraMediaListener"
-            android:label="AURA media control"
+            android:label="AURA: notifications when asked, and media control"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>

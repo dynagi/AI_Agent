@@ -33,11 +33,22 @@ async def lifespan(_: FastAPI):
     if data_sync.enabled():
         # no permanent disk (Render free): copy changed learned files to Supabase every few minutes
         scheduler.add_job(_sync_job, "interval", minutes=3, id="data_sync")
+    # Swiggy sign-ins must be refreshed before they expire (see app/swiggy/auth.py): every 6 hours while awake, and now
+    scheduler.add_job(_swiggy_refresh_job, "interval", hours=6, id="swiggy_refresh")
     scheduler.start()
+    await _swiggy_refresh_job()
     await _train_job()
     yield
     scheduler.shutdown(wait=False)
     await _sync_job()   # last copy before the host stops the service
+
+
+async def _swiggy_refresh_job():
+    try:
+        from app.swiggy import auth as swiggy_auth
+        await swiggy_auth.refresh_due()
+    except Exception:
+        logger.exception("swiggy_refresh.failed")
 
 
 async def _sync_job():

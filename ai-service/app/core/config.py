@@ -58,6 +58,14 @@ class Settings(BaseSettings):
     swiggy_redirect_uri: str = "https://aura-ojq3.onrender.com/swiggy/callback"
     swiggy_token_secret: str = ""
 
+    # Uber. Rides open in the Uber app through its official deep link (app/travel/ride.py), which needs no API access;
+    # the client id only tags the link. The Uber API (booking, fares, tracking) is OFF: our app has no access to its
+    # scopes, so the secret is not used anywhere. Never sent to the app or logged.
+    uber_client_id: str = ""
+    uber_client_secret: str = ""
+    uber_redirect_uri: str = ""
+    uber_sandbox: bool = True
+
     # YouTube Data API v3 (app/assistant/youtube.py): finds the exact video for "play X on YouTube"; server only.
     youtube_api_key: str = ""
     youtube_region: str = "IN"

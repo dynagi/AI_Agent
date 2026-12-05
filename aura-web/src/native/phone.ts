@@ -8,6 +8,9 @@ export interface AuraPhonePlugin {
   openApp(options: { name: string }): Promise<{ opened: boolean; label?: string; suggestions?: string[] }>;
   /** Opens an https page (a booking site) in the browser or the site's own app. */
   openUrl(options: { url: string }): Promise<void>;
+  /** Answers "what did I miss?", "who called?", "what did Rahul say?" from notifications kept on the phone (never sent
+   *  anywhere). handled=false when the text isn't about notifications. */
+  notificationQuery(options: { text: string }): Promise<{ handled: boolean; say?: string }>;
   /** Opens the dialer with the number filled in — the user presses call. */
   dial(options: { number: string }): Promise<void>;
   addListener(eventName: 'speechDone', listenerFunc: (data: { id: string }) => void): Promise<PluginListenerHandle>;

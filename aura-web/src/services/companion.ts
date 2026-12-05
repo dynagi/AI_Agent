@@ -367,6 +367,13 @@ export async function handleUtterance(text: string, nav: Nav): Promise<string> {
   const now = Date.now();
   const t = text.trim();
   if (!t) return '';
+  // "what did I miss?", "who called me?": answered by the phone from notifications kept on it. Checked before anything
+  // is remembered, and the answer is never remembered: chat history goes to the server with the next message, and
+  // notification contents must stay on the phone.
+  if (Capacitor.isNativePlatform()) {
+    const n = await AuraPhone.notificationQuery({ text: t }).catch(() => null);
+    if (n?.handled && n.say) return n.say;
+  }
   remember('user', t);
 
   // an answer to the shopping assistant's question ("Zepto", "the cheaper one", "yes")

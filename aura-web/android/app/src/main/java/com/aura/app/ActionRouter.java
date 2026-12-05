@@ -165,6 +165,14 @@ final class ActionRouter {
     }
 
     private static boolean route(Context ctx, String t, ActionResult.Done done) {
+        // "what did I miss?", "who called me?", "what did Rahul say?": answered from notifications kept on the phone
+        // (never sent to the server); the reply is private, so it is never logged
+        String fromNotifications = NotificationCommands.answer(ctx, t);
+        if (fromNotifications != null) {
+            cx.lastIntent = "NOTIFICATIONS";
+            done.onResult(new ActionResult(ActionResult.Status.SUCCESS, "notifications", fromNotifications, false, true));
+            return true;
+        }
         Intents.Parsed in = Intents.parse(t);
         cx.lastIntent = in.type.name();
         switch (in.type) {

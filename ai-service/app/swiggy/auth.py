@@ -30,7 +30,10 @@ logger = structlog.get_logger()
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "swiggy"
 STATE_TTL_S = 1800           # a sign-in must finish within 30 minutes (phone + OTP can take a while)
-REFRESH_EARLY_S = 3600       # refresh an access token an hour before it expires
+# Swiggy's refresh token is the access token itself (seen live 2026-12-05), so once the access token expires it can't
+# be refreshed. The first token lasts 5 days and a refreshed one 30, so refresh well before: when under 4 days are left
+# (on use, on a schedule and when the server wakes; Render's free plan sleeps, so no single trigger is enough).
+REFRESH_EARLY_S = 4 * 86400
 _pending: dict[str, tuple[str, str, float]] = {}   # state -> (user_id, verifier, created)
 _lock = threading.Lock()
 
@@ -212,3 +215,23 @@ async def token_for(user_id: str, *, transport: httpx.AsyncBaseTransport | None 
             raise
     _save(user_id, tok)
     return tok["access_token"]
+
+
+async def refresh_due(*, transport: httpx.AsyncBaseTransport | None = None) -> dict:
+    """Refreshes every connected user whose token has under REFRESH_EARLY_S left. Counts only, never tokens."""
+    if not configured():
+        return {"checked": 0, "refreshed": 0, "failed": 0}
+    with _lock:
+        store = _read("tokens.enc")
+    now = time.time()
+    due = [u for u, e in store.items() if e.get("expires_at", 0) - now < REFRESH_EARLY_S]
+    ok = failed = 0
+    for user_id in due:
+        try:
+            await token_for(user_id, **({"transport": transport} if transport else {}))   # refreshes; disconnects only on a refused refresh
+            ok += 1
+        except SwiggyError:
+            failed += 1
+    if due:
+        logger.info("swiggy_refresh_due", checked=len(store), refreshed=ok, failed=failed)
+    return {"checked": len(store), "refreshed": ok, "failed": failed}

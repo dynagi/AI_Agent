@@ -16,7 +16,7 @@ import time
 import structlog
 
 from app.travel import assistant as flight_assistant
-from app.travel import ground
+from app.travel import ground, ride
 from app.assistant import blinkit_search, hinglish, links, swiggy_voice, web
 from app.services.shopping_history import shopping_history
 from app.shopping import order_history
@@ -148,7 +148,20 @@ async def _converse(req: ConverseRequest) -> ConverseResponse:
     opened = links.open_request(msg, user)
     if opened is not None:
         say, url = opened
+        if url:
+            ride.forget(user)                   # an Uber trip AURA offered is now opened (or replaced)
         return ConverseResponse(say=say, do=[ConverseAction(type="open_url", args={"url": url})] if url else [])
+    # local rides ("book me a cab to the airport"): pickup and destination, a question when unclear, then "Shall I
+    # open Uber?". The "yes" is handled just above, by the links step, which opens the trip in Uber.
+    ride_reply = await ride.handle(msg, user)
+    if ride_reply is not None:
+        if ride_reply.link:
+            links.remember(user, [links.Link(site="Uber", url=ride_reply.link, label="this trip",
+                                             note="Choose the ride type and check the fare there. Your ride isn't "
+                                                  "booked until you confirm it in Uber.")], ask=True)
+        else:
+            links.forget(user)                  # a question pending: a stray "yes" must not open an older link
+        return ConverseResponse(say=ride_reply.say[:600], do=[])
     had_session = flight_assistant._session(req.userId or "anonymous") is not None
     flight_reply = await flight_assistant.handle(msg, req.userId or "anonymous")
     # which path answered (no message text): explains a flight conversation that fell through to the chat

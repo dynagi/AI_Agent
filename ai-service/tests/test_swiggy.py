@@ -416,3 +416,27 @@ def test_real_results_cheaper_same_size_and_no_size_swap():
     assert ordering.pick_product("amul taaza milk 500 ml", REAL_MILK) is None            # asked 500 ml: never a litre
     why = ordering.why_missing("amul taaza milk 500 ml", REAL_MILK)
     assert "500 ml is out of stock" in why and "₹59" in why
+
+
+def test_refresh_due_renews_before_expiry_and_leaves_fresh_tokens(swiggy):
+    connect(swiggy)
+    store = auth._read("tokens.enc")
+    store[USER]["expires_at"] = time.time() + 3 * 86400          # 3 days left: inside the 4-day window
+    store["other"] = {**store[USER], "expires_at": time.time() + 20 * 86400}   # 20 days left: leave alone
+    auth._write("tokens.enc", store)
+    before = len([r for r in swiggy.requests if r.url.path == "/auth/token"])
+    out = run(auth.refresh_due())
+    assert out == {"checked": 2, "refreshed": 1, "failed": 0}
+    assert len([r for r in swiggy.requests if r.url.path == "/auth/token"]) == before + 1
+    assert auth._read("tokens.enc")[USER]["expires_at"] > time.time() + 4 * 86400
+
+
+def test_token_for_refreshes_once_inside_the_early_window(swiggy):
+    connect(swiggy)
+    store = auth._read("tokens.enc")
+    store[USER]["expires_at"] = time.time() + 2 * 86400
+    auth._write("tokens.enc", store)
+    run(auth.token_for(USER))
+    calls = len([r for r in swiggy.requests if r.url.path == "/auth/token"])
+    run(auth.token_for(USER))                                     # renewed: no second refresh
+    assert len([r for r in swiggy.requests if r.url.path == "/auth/token"]) == calls

@@ -88,6 +88,17 @@ public class AuraPhonePlugin extends Plugin {
     }
 
     /** Opens an https page (a booking site) in the phone's browser or the site's own app. */
+    /** In-app voice: notification questions answered on the phone (the web app never receives the contents otherwise). */
+    @PluginMethod
+    public void notificationQuery(PluginCall call) {
+        String text = call.getString("text", "");
+        String say = NotificationCommands.answer(getContext(), Hinglish.toEnglish(text == null ? "" : text));
+        JSObject r = new JSObject();
+        r.put("handled", say != null);
+        if (say != null) r.put("say", say);
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void openUrl(PluginCall call) {
         String url = call.getString("url", "");
