@@ -146,19 +146,19 @@ def test_hinglish():
 
 def test_hindi_airport_asks_which_then_never_a_bus_depot():
     r = say("Mujhe airport jaana hai.")
-    assert r.link is None and r.say.startswith("Which airport?")
+    assert r.link is None and r.say.endswith("Which airport?")
     r = say("Bengaluru airport")
     assert r.link and drop_of(r.link)["addressLine1"] == "Kempegowda International Airport"
 
 
 def test_ambiguous_mall_asks():
     r = say("Take me to the mall.")
-    assert r.link is None and r.say.startswith("Which mall?")
+    assert r.link is None and r.say.endswith("Which mall?")
 
 
 def test_wrong_city_is_never_picked_but_is_named():
     r = say("Take me to Manyata Tech Park in Mumbai")
-    assert r.link is None and "in Bengaluru, not in Mumbai" in r.say
+    assert r.link is None and "in Bengaluru, not in Mumbai" in r.say and r.say.endswith("?")
     r = say("yes")
     assert r.link and drop_of(r.link)["addressLine1"] == "Manyata Tech Park"
 
@@ -300,7 +300,7 @@ def test_converse_says_when_it_waits_for_an_answer():
     from app.routers import companion
     c = lambda m: run(companion.converse(companion.ConverseRequest(message=m, userId=USER)))
     r = c("book me a cab to the airport")
-    assert r.say.startswith("Which airport?") and r.expectAnswer
+    assert r.say.endswith("Which airport?") and r.expectAnswer
     r = c("Bengaluru airport")
     assert "Shall I open Uber" in r.say and r.expectAnswer
     r = c("no")
@@ -336,3 +336,13 @@ def test_nominatim_refused_falls_back_to_photon(monkeypatch):
     r = say("Bhai mujhe Prestige Tech Park drop kar de")
     assert r.link and drop_of(r.link)["addressLine1"] == "Prestige Tech Park"
     assert drop_of(r.link)["latitude"] == 12.942                      # India only: the London one is dropped
+
+
+def test_every_reply_that_waits_ends_with_its_question():
+    """People answer as soon as they hear the question; AURA listens only after it stops talking."""
+    for text in ["Take me to Manyata Tech Park.", "Book a cab to the airport.", "Take me to the mall.",
+                 "Drop me at the Google office in Bangalore.", "I want to go to the building near Marathahalli Bridge.",
+                 "Take me to Manyata Tech Park in Mumbai"]:
+        ride._sessions.clear()
+        r = say(text)
+        assert r.say.rstrip().endswith("?"), (text, r.say)

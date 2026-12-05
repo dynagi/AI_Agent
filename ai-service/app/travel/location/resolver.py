@@ -26,12 +26,12 @@ _uber = UberMapsProvider()
 # depot; "airport Bengaluru" returns Kempegowda International Airport)
 _KIND_QUERY = {"airport": "airport {city}", "railway_station": "railway station {city}", "metro": "metro station {near}"}
 _ASK_KIND = {
-    "airport": "Which airport? Tell me the city or its name, like 'Bengaluru airport' or 'Mumbai airport'.",
-    "railway_station": "Which railway station? Tell me its name or the city.",
-    "metro": "Which metro station? Tell me its name or the area.",
-    "mall": "Which mall? Tell me its name or the area.",
-    "hospital": "Which hospital? Tell me its name or the area.",
-    "college": "Which college? Tell me its name.",
+    "airport": "Tell me the city or the airport's name, like 'Bengaluru airport' or 'Mumbai airport'. Which airport?",
+    "railway_station": "Tell me the station's name or the city. Which railway station?",
+    "metro": "Tell me the station's name or the area. Which metro station?",
+    "mall": "Tell me the mall's name or the area. Which mall?",
+    "hospital": "Tell me the hospital's name or the area. Which hospital?",
+    "college": "Tell me the college's name. Which college?",
 }
 
 
@@ -148,7 +148,7 @@ async def resolve(t: Target | None, user_id: str | None = None, *, bias: tuple[f
             return Resolution("low", question=f"I can't see your location, so I can't find the nearest "
                                               f"{t.name.removeprefix('the ').strip()}. Tell me the area or its name.")
         if not bias:
-            return Resolution("low", question=_ASK_KIND.get(t.entity_type, f"Which {t.name}? Tell me its name or area."))
+            return Resolution("low", question=_ASK_KIND.get(t.entity_type, f"Tell me its name or area. Which {t.name}?"))
 
     # ---- search, rank, decide
     qs = queries(t)
@@ -179,8 +179,8 @@ async def resolve(t: Target | None, user_id: str | None = None, *, bias: tuple[f
             lm = (await _details(best[:1]))
             if lm:
                 return Resolution("low", lm, queries=qs,
-                                  question=f"I can't tell which {t.name or 'place'} near {t.near} you mean. Shall I "
-                                           f"drop you at {lm[0].spoken()}? Or tell me the building's name.")
+                                  question=f"I can't tell which {t.name or 'place'} near {t.near} you mean; you can "
+                                           f"also tell me its name. Shall I drop you at {lm[0].spoken()}?")
         return Resolution("none", queries=qs, question=f"I couldn't find {t.near}. Can you tell me another nearby landmark?")
 
     if not best and t.city and t.name and qs:
@@ -191,8 +191,8 @@ async def resolve(t: Target | None, user_id: str | None = None, *, bias: tuple[f
         if elsewhere:
             where = elsewhere[0].city or "another city"
             return Resolution("low", elsewhere, queries=qs,
-                              question=f"I found {elsewhere[0].name} in {where}, not in {t.city}. Do you mean that one? "
-                                       f"Say yes, or tell me the place in {t.city}.")
+                              question=f"I found {elsewhere[0].name} in {where}, not in {t.city}. If you meant a "
+                                       f"place in {t.city}, tell me its name. Do you mean the one in {where}?")
     if not best or level in ("none", "low"):
         what = " ".join(x for x in (t.name, f"near {t.near}" if t.near else "", f"in {t.city}" if t.city else "") if x)
         return Resolution("none" if not best else "low", queries=qs,

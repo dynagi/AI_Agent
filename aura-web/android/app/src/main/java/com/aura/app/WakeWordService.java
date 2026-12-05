@@ -118,6 +118,7 @@ public class WakeWordService extends Service implements RecognitionListener, Spe
     private boolean webAsked;   // the web app asked the last question, so the next reply is its to read
     private int requestId;
     private int turns;
+    private boolean silenceRetried;   // a follow-up that heard nothing is asked again once, not dropped
     private int utterance;
     private android.content.BroadcastReceiver debugTrigger;
 
@@ -412,6 +413,7 @@ public class WakeWordService extends Service implements RecognitionListener, Spe
         }
         state = "paused";
         turns = 0;
+        silenceRetried = false;
         wakeServer();
         boolean shown = overlay.show("Listening…");   // false = no overlay permission: the session still works by voice
         Log.i(TAG, "session started, overlay " + (shown ? "shown (" + AssistantOverlay.surface(this) + ")" : "unavailable: voice only"));
@@ -522,6 +524,7 @@ public class WakeWordService extends Service implements RecognitionListener, Spe
         releaseMic();
         state = "paused";
         turns = 0;
+        silenceRetried = false;
         cartAnswer = done;
         overlay.show("");
         overlay.setStatus("", false);
@@ -648,10 +651,20 @@ public class WakeWordService extends Service implements RecognitionListener, Spe
             return;
         }
         if (text.isEmpty()) {
-            if (error != null) answer(error, false, false);
-            else endSession(0);   // nothing was said: just go away
+            if (error != null) {
+                answer(error, false, false);
+            } else if (turns > 0 && !silenceRetried) {
+                // AURA asked something and heard nothing (a short "yes" is often missed, or it was said while AURA
+                // was still talking): ask once more instead of closing on the user
+                silenceRetried = true;
+                Log.i(TAG, "follow-up heard nothing: asking again");
+                answer("Sorry, I didn't catch that. Please say it again.", true, false);
+            } else {
+                endSession(0);   // nothing was said: just go away
+            }
             return;
         }
+        silenceRetried = false;
         // what was said is logged only for media / app commands; anything about a person, a reply to a question,
         // or a request for the web app (shopping, health, notes) stays out of the log
         Log.i(TAG, "command: " + (!webAsked && ActionRouter.loggable(text) ? text : "(" + text.split("\\s+").length + " words, not logged)"));

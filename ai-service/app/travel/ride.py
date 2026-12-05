@@ -127,9 +127,9 @@ def _confirm(s: Session) -> RideReply:
     link = uber_link(s.drop, s.pickup if s.pickup and not s.pickup.current else None)
     s.stage = "confirm"
     pick = s.pickup.spoken() if s.pickup and not s.pickup.current else "your current location (Uber fills it in)"
-    return RideReply(f"Your ride: pickup {pick}; destination {s.drop.spoken()}. Shall I open Uber for this trip? "
-                     "You'll choose the ride type and see the fare there; nothing is booked until you confirm in Uber.",
-                     link)
+    # the question comes last: people answer as soon as they hear it, and AURA listens only after it stops talking
+    return RideReply(f"Your ride: pickup {pick}; destination {s.drop.spoken()}. You'll choose the ride type and see the "
+                     "fare in Uber; nothing is booked until you confirm there. Shall I open Uber for this trip?", link)
 
 
 def _list(places: list[Place]) -> str:
