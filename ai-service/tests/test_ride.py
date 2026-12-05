@@ -17,8 +17,20 @@ USER = "u-ride"
 PLACES = {
     "kempegowda international airport": [{"name": "Kempegowda International Airport", "lat": "13.1986", "lon": "77.7066",
                                           "display_name": "Kempegowda International Airport, Devanahalli, Bengaluru, Karnataka"}],
-    "bengaluru airport": [{"name": "Kempegowda International Airport", "lat": "13.1986", "lon": "77.7066",
-                           "display_name": "Kempegowda International Airport, Devanahalli, Bengaluru, Karnataka"}],
+    # live 2026-12-05: "Bengaluru airport" gives only the bus depot; "airport Bengaluru" gives the airport
+    "bengaluru airport": [{"name": "Bengaluru Airport Bus Depot", "lat": "13.2020", "lon": "77.6960", "category": "landuse",
+                           "type": "industrial", "display_name": "Bengaluru Airport Bus Depot, Doddasanne, Karnataka"}],
+    "airport bengaluru": [{"name": "Kempegowda International Airport", "lat": "13.1986", "lon": "77.7066",
+                           "category": "aeroway", "type": "aerodrome",
+                           "display_name": "Kempegowda International Airport, Devanahalli, Bengaluru, Karnataka"},
+                          {"name": "HAL Airport", "lat": "12.9499", "lon": "77.6682", "category": "aeroway", "type": "aerodrome",
+                           "display_name": "HAL Airport, Bengaluru, Karnataka"}],
+    "airport mumbai": [{"name": "Chhatrapati Shivaji Maharaj International Airport", "lat": "19.0896", "lon": "72.8656",
+                        "category": "aeroway", "type": "aerodrome", "display_name": "CSMIA, Mumbai, Maharashtra"},
+                       {"name": "Navi Mumbai International Airport", "lat": "18.9900", "lon": "73.0700",
+                        "category": "aeroway", "type": "aerodrome", "display_name": "NMIA, Navi Mumbai, Maharashtra"}],
+    "delhi airport": [{"name": "Delhi Airport Bus Depot", "lat": "28.55", "lon": "77.10", "category": "landuse",
+                       "type": "industrial", "display_name": "Delhi Airport Bus Depot, Delhi"}],
     "mg road": [{"name": "MG Road", "lat": "12.9756", "lon": "77.6066", "display_name": "MG Road, Bengaluru, Karnataka"},
                 {"name": "MG Road", "lat": "18.5196", "lon": "73.8750", "display_name": "MG Road, Pune, Maharashtra"},
                 {"name": "MG Road", "lat": "12.9757", "lon": "77.6067", "display_name": "MG Road, Bengaluru, Karnataka"}],
@@ -196,3 +208,18 @@ def test_intercity_cab_keeps_ground_flow():
     from app.travel import ground
     assert isinstance(ground.handle("cab from Delhi to Agra"), ground.Reply)
     assert ground.handle("book me a cab to the airport") is None and ride.is_ride_request("book me a cab to the airport")
+
+
+def test_airport_is_never_a_bus_depot():
+    r = say("uber to Bengaluru airport")
+    assert r.link and drop_of(r.link)["addressLine1"] == "Kempegowda International Airport"   # not HAL, not the depot
+
+
+def test_city_with_two_airports_asks_which():
+    r = say("cab to Mumbai airport")
+    assert r.link is None and "Navi Mumbai International Airport" in r.say and "Chhatrapati" in r.say
+
+
+def test_only_a_depot_found_offers_nothing():
+    r = say("cab to Delhi airport")
+    assert r.link is None and r.say.startswith("I couldn't find")

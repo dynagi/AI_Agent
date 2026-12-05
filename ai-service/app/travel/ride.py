@@ -62,6 +62,7 @@ class Place:
     current: bool = False        # the phone's current location (Uber fills it in)
     area: str = ""               # locality, for telling places apart ("Ashok Nagar")
     city: str = ""               # always said, so "MG Road" is never ambiguous ("Bengaluru")
+    kind: str = ""               # OpenStreetMap category/type, e.g. "aeroway/aerodrome"
 
     def valid(self) -> bool:
         return self.current or (self.lat is not None and self.lng is not None and math.isfinite(self.lat)
@@ -128,11 +129,38 @@ async def geocode(query: str, *, transport: httpx.AsyncBaseTransport | None = No
         city = a.get("city") or a.get("town") or a.get("village") or a.get("county") or a.get("state_district") or ""
         area = a.get("suburb") or a.get("neighbourhood") or a.get("quarter") or ""
         p = Place(name=name or query.title(), address=row.get("display_name") or "", lat=lat, lng=lng,
-                  area=area, city=city or a.get("state") or "")
+                  area=area, city=city or a.get("state") or "",
+                  kind=f"{row.get('category') or ''}/{row.get('type') or ''}")
         if p.valid():
             places.append(p)
     _geo_cache[key] = places
     return places
+
+
+# A kind of place said with a city ("Bengaluru airport"): searched in the order that finds the real thing, and only
+# places of that kind kept. Seen live 2026-12-05: "Bengaluru airport" and "Delhi airport" return only "... Airport Bus
+# Depot" (an industrial area), while "airport Bengaluru" returns Kempegowda International Airport.
+_KINDS = [
+    (re.compile(r"\b(?:international )?airport\b", re.I), "airport", {"aeroway/aerodrome", "aeroway/terminal"}),
+    (re.compile(r"\b(?:railway station|train station|junction)\b", re.I), "railway station",
+     {"railway/station", "public_transport/station", "building/train_station"}),
+]
+
+
+async def _lookup(text: str, transport=None) -> list[Place]:
+    for rx, word, kinds in _KINDS:
+        if rx.search(text):
+            city = re.sub(r"\s+", " ", rx.sub(" ", text)).strip(" ,")
+            queries = [f"{word} {city}", f"{city} international {word}" if word == "airport" else f"{city} {word}", text]
+            for q in dict.fromkeys(q.strip() for q in queries if q.strip()):
+                places = [p for p in await geocode(q, transport=transport) if p.kind in kinds]
+                if places:
+                    if word == "airport":   # an international airport over small aerodromes (HAL, Jakkur, Juhu)
+                        intl = [p for p in places if "international" in p.name.lower()]
+                        places = intl or places
+                    return places
+            return []                         # only depots or nothing: never offer a wrong place
+    return await geocode(text, transport=transport)
 
 
 def _km(a: Place, b: Place) -> float:
@@ -145,7 +173,9 @@ def distinct(places: list[Place]) -> list[Place]:
     """Matches that are really different places (the same place listed twice is one)."""
     out: list[Place] = []
     for p in places:
-        if all(_km(p, o) > AMBIGUOUS_KM for o in out):
+        # two airports are different places even close together (Mumbai and Navi Mumbai: ~24 km apart)
+        apart = 5 if p.kind.startswith("aeroway/") else AMBIGUOUS_KM
+        if all(_km(p, o) > apart for o in out):
             out.append(p)
     return out
 
@@ -233,7 +263,7 @@ async def _resolve(s: Session, which: str, text: str, transport=None) -> RideRep
         kind = re.sub(r"^the ", "", text.lower())
         return RideReply(f"Which {kind}? Tell me the city or its name, like 'Bengaluru airport' or 'Mumbai airport'.")
     try:
-        found = distinct(await geocode(text, transport=transport))
+        found = distinct(await _lookup(text, transport))
     except httpx.HTTPError:
         return RideReply("I can't look up places right now, so I won't guess the address. Please try again in a bit, "
                          "or just say 'open Uber' and enter the trip there.")
