@@ -163,7 +163,7 @@ async def _converse(req: ConverseRequest) -> ConverseResponse:
     if opened is not None:
         say, url = opened
         if url:
-            ride.forget(user)                   # an Uber trip AURA offered is now opened (or replaced)
+            ride.opened(user)                   # the trip is opened: remember it (history, "save it as my office")
         return ConverseResponse(say=say, do=[ConverseAction(type="open_url", args={"url": url})] if url else [])
     # local rides ("book me a cab to the airport"): pickup and destination, a question when unclear, then "Shall I
     # open Uber?". The "yes" is handled just above, by the links step, which opens the trip in Uber.

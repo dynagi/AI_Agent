@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     uber_client_secret: str = ""
     uber_redirect_uri: str = ""
     uber_sandbox: bool = True
+    # Uber Maps API (place search for rides). OFF: our Uber app lacks the maps-apis scope; set true once Uber grants it.
+    uber_maps_enabled: bool = False
+    # Encrypts saved places ("my office") and ride history; empty = falls back to SWIGGY_TOKEN_SECRET; both empty = off.
+    places_secret: str = ""
+    # Country to search places in (ISO 3166-1 alpha-2); bias by location only when the phone sends one.
+    location_country: str = "in"
 
     # YouTube Data API v3 (app/assistant/youtube.py): finds the exact video for "play X on YouTube"; server only.
     youtube_api_key: str = ""
