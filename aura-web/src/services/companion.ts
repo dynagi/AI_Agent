@@ -399,8 +399,12 @@ export async function handleUtterance(text: string, nav: Nav): Promise<string> {
 
 const WRITES = new Set(['log_water', 'log_meal', 'took_medicine', 'set_mood']);
 
+/** The server said its last reply waits for an answer ("Which airport?"): keep the overlay listening. */
+let serverAsked = false;
+
 async function converse(text: string, nav: Nav, now: number, pendingQuestion?: string): Promise<string> {
   const r = await aura.converse(text, { context: buildCompanionContext(), history: history.slice(0, -1), pending: pendingQuestion });
+  serverAsked = !!r.expectAnswer;
   // a question is not permission to change the records, whatever the model suggests
   const actions = isQuestion(text) ? r.actions.filter((a) => !WRITES.has(a.type)) : r.actions;
   const override = await runActions(actions, nav, now);
@@ -485,8 +489,9 @@ export async function talk(nav: Nav) {
  */
 export async function answerWake(text: string, nav: Nav): Promise<{ say: string; expectAnswer: boolean; openApp: boolean }> {
   let navigated = false;
+  serverAsked = false;
   const say = await handleUtterance(text, (path, opts) => { navigated = true; nav(path, opts); });
-  return { say, expectAnswer: /\?\s*$/.test(say) || !!pending || shoppingPending, openApp: navigated };
+  return { say, expectAnswer: /\?\s*$/.test(say) || serverAsked || !!pending || shoppingPending, openApp: navigated };
 }
 
 

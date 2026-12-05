@@ -726,7 +726,7 @@ public class WakeWordService extends Service implements RecognitionListener, Spe
                     Log.w(TAG, "could not open the link: " + e.getMessage());
                 }
                 String say = json.optString("say", "").trim();
-                answer(say, say.endsWith("?"), false, false);
+                answer(say, json.optBoolean("expectAnswer", say.endsWith("?")), false, false);
                 return;
             }
             if (error == null && actions != null && actions.length() > 0) {
@@ -742,7 +742,7 @@ public class WakeWordService extends Service implements RecognitionListener, Spe
             }
             if (error == null && json != null && !json.optString("say", "").trim().isEmpty()) {
                 String say = json.optString("say").trim();
-                answer(say, say.endsWith("?"), false, false);
+                answer(say, json.optBoolean("expectAnswer", say.endsWith("?")), false, false);
             } else if ("not_signed_in".equals(error)) {
                 answer("Please open AURA once so I can sign you in again, then ask me.", false, false);
             } else if ("unavailable".equals(error)) {

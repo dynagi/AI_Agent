@@ -52,6 +52,17 @@ class ConverseAction(BaseModel):
 class ConverseResponse(BaseModel):
     say: str
     do: list[ConverseAction] = Field(default_factory=list)
+    # AURA is waiting for the user's answer (keep the phone's mic open). Explicit, because a question isn't always the
+    # last sentence ("Which airport? Tell me the city, like 'Mumbai airport'.").
+    expectAnswer: bool = False
+
+
+_ASKS = re.compile(r"\?(?=\s|$)")
+
+
+def asks(say: str) -> bool:
+    """A reply that puts a question to the user (any sentence ending in '?')."""
+    return bool(_ASKS.search(say or ""))
 
 
 SYSTEM_PROMPT = """You are AURA — the user's personal nurse, assistant, helper and listener — speaking out loud through their phone.
@@ -100,7 +111,9 @@ _working: dict[tuple[str, str], asyncio.Future] = {}
 async def converse(req: ConverseRequest) -> ConverseResponse:
     key = (req.userId or "anonymous", re.sub(r"[^\w\s]", "", req.message).strip().lower())
     if key[0] == "anonymous":
-        return await _converse(req)
+        reply = await _converse(req)
+        reply.expectAnswer = reply.expectAnswer or asks(reply.say)
+        return reply
     now = time.time()
     hit = _recent.get(key)
     if hit and now - hit[0] < REPEAT_WINDOW_S:
@@ -111,6 +124,7 @@ async def converse(req: ConverseRequest) -> ConverseResponse:
     _working[key] = future
     try:
         reply = await _converse(req)
+        reply.expectAnswer = reply.expectAnswer or asks(reply.say)
         future.set_result(reply)
     except Exception as exc:
         future.set_exception(exc)
@@ -161,7 +175,9 @@ async def _converse(req: ConverseRequest) -> ConverseResponse:
                                                   "booked until you confirm it in Uber.")], ask=True)
         else:
             links.forget(user)                  # a question pending: a stray "yes" must not open an older link
-        return ConverseResponse(say=ride_reply.say[:600], do=[])
+        # a question ("Which airport?") or the confirmation ("Shall I open Uber?") waits for an answer; "Okay, I won't" doesn't
+        waiting = ride_reply.link is not None or ride.waiting(user)
+        return ConverseResponse(say=ride_reply.say[:600], do=[], expectAnswer=waiting)
     had_session = flight_assistant._session(req.userId or "anonymous") is not None
     flight_reply = await flight_assistant.handle(msg, req.userId or "anonymous")
     # which path answered (no message text): explains a flight conversation that fell through to the chat

@@ -223,3 +223,22 @@ def test_city_with_two_airports_asks_which():
 def test_only_a_depot_found_offers_nothing():
     r = say("cab to Delhi airport")
     assert r.link is None and r.say.startswith("I couldn't find")
+
+
+def test_converse_says_when_it_waits_for_an_answer():
+    from app.routers import companion
+    c = lambda m: run(companion.converse(companion.ConverseRequest(message=m, userId=USER)))
+    r = c("book me a cab to the airport")
+    assert r.say.startswith("Which airport?") and r.expectAnswer           # question isn't the last sentence
+    r = c("Bengaluru airport")
+    assert "Shall I open Uber" in r.say and r.expectAnswer
+    r = c("no")
+    assert r.say == "Okay, I won't open Uber." and not r.expectAnswer
+
+
+def test_asks_detects_a_question_anywhere():
+    from app.routers.companion import asks
+    assert asks("Which airport? Tell me the city, like 'Mumbai airport'.")
+    assert asks("What would you like to try?")
+    assert not asks("Opening Uber for this trip. Check the fare there.")
+    assert not asks("The URL is https://x.com/?q=1 and that's it.")

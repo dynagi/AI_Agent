@@ -368,3 +368,9 @@ async def handle(text: str, user_id: str, *, transport: httpx.AsyncBaseTransport
 
 def forget(user_id: str) -> None:
     _sessions.pop(user_id, None)
+
+
+def waiting(user_id: str) -> bool:
+    """AURA asked this user something about their ride and is waiting for the answer."""
+    s = _sessions.get(user_id)
+    return bool(s and s.stage and time.time() - s.at <= SESSION_S)
